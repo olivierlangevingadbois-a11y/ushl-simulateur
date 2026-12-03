@@ -1,5 +1,5 @@
 "use strict";
-// Cotes de vitesse (SP) : relevé de la ligue (data/vitesses.js, tiré du relevé des Sharks) et page des alignements du match.
+// Cotes de vitesse (SP) : relevé de la ligue (data/vitesses.js, tiré du relevé du site des Leafs) et page des alignements du match.
 const test = require("node:test"), assert = require("node:assert");
 const fs = require("fs"), path = require("path");
 const { load } = require("./load");
@@ -10,16 +10,19 @@ const DIR = path.join(__dirname, "fixtures", "auto", "finale-y21");
 const read = f => fs.readFileSync(path.join(DIR, f), "latin1");
 const norm = s => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().replace(/[^A-Z]/g, "");
 
-test("relevé des Sharks : cotes SP par équipe, gardiens exclus, relevé incomplet refusé", () => {
+test("relevé du site des Leafs : cotes SP par équipe, gardiens exclus, relevé incomplet refusé", () => {
+  // une ligne par joueur, dans l'ordre de CLES_JOUEUR : nom, position, main, numéro, IT, SP, ...
   const equipes = {};
-  for (let i = 0; i < 30; i++) equipes["EQ" + String.fromCharCode(65 + i)] = { joueurs: Array.from({ length: 20 }, (_, j) => ({ nom: `Joueur ${String.fromCharCode(65 + i)}${String.fromCharCode(65 + j)}`, po: j === 0 ? "G" : "C", sp: 60 + j })) };
-  const c = V.cotes({ genere: "2026-10-20T15:51:06.195Z", equipes });
+  for (let i = 0; i < 30; i++) equipes["EQ" + String.fromCharCode(65 + i)] = Array.from({ length: 20 }, (_, j) => [`Joueur ${String.fromCharCode(65 + i)}${String.fromCharCode(65 + j)}`, j === 0 ? "G" : "C", "G", j + 10, 70, 60 + j, 75]);
+  const js = `/* Relevé de ushl.ca */\nconst USHL_RELEVE = {\ndate: "2026-10-20T15:51:06.195Z",\nequipes: ${JSON.stringify(equipes)},\npatineurs: []\n};\n`;
+  const c = V.cotes(V.charger(js));
   assert.strictEqual(c.releve, "2026-10-20");
   assert.strictEqual(c.n, 30 * 19);
   assert.ok(!("JOUEURAA" in c.equipes.EQA), "gardien exclu");
   assert.strictEqual(c.equipes.EQA.JOUEURAB, 61);
   assert.throws(() => V.cotes({ equipes: { EQA: equipes.EQA } }), /incomplet/);
   assert.throws(() => V.cotes({}), /sans équipes/);
+  assert.throws(() => V.charger("const AUTRE = {};"), /illisible/);
   // le fichier produit se lit tel quel dans le simulateur
   const txt = V.fichier(c, "essai");
   assert.match(txt, /const VITESSES = \{"releve": "2026-10-20", "equipes": \{\n/);
